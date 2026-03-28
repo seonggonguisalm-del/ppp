@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Big5 성격 아키타입 분석</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700&display=swap');
+        body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; }
+        .hidden { display: none; }
+        input[type="radio"]:checked + div {
+            background-color: #4f46e5;
+            border-color: #4f46e5;
+            color: white;
+            box-shadow: 0 4px 10px rgba(79, 70, 229, 0.3);
+        }
+    </style>
+</head>
+<body class="py-12 px-4">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-12">
+            <h1 class="text-4xl font-extrabold text-slate-900 mb-3">나의 성격 아키타입 찾기</h1>
+            <p class="text-slate-500">Big5 성격 검사를 통해 당신의 심리 구조를 시각화합니다.</p>
+        </header>
+
+        <section id="quiz-container" class="bg-white rounded-3xl shadow-xl p-8 md:p-12 border border-slate-100">
+            <form id="big5-form">
+                <div id="questions-list" class="space-y-12 divide-y divide-slate-100">
+                    </div>
+
+                <div class="mt-16 text-center border-t border-slate-100 pt-12">
+                    <button type="button" id="analyze-btn" 
+                        class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-12 rounded-2xl text-lg transition-all transform hover:scale-105 shadow-lg active:scale-95">
+                        결과 분석하기
+                    </button>
+                    <p id="alert-msg" class="text-red-500 mt-4 hidden font-medium text-sm">모든 문항에 답변해 주세요!</p>
+                </div>
+            </form>
+        </section>
+
+        <section id="result-area" class="hidden mt-12 space-y-8 animate-in fade-in slide-in-from-bottom-10 duration-700">
+            <div class="bg-white rounded-3xl shadow-2xl p-8 md:p-12 border-t-8 border-indigo-600">
+                <h2 class="text-3xl font-bold text-center mb-10 text-slate-800">📊 분석 리포트</h2>
+                
+                <div class="bg-indigo-50 rounded-2xl p-6 mb-10 flex flex-col md:flex-row items-center justify-between">
+                    <div>
+                        <span class="text-indigo-600 font-bold text-sm uppercase tracking-wider">Your Archetype</span>
+                        <h3 id="archetype-title" class="text-3xl font-black text-slate-900">분석 결과를 도출 중...</h3>
+                    </div>
+                    <p id="archetype-desc" class="text-slate-600 mt-4 md:mt-0 md:max-w-xs text-sm leading-relaxed text-right font-medium">
+                        성격 지표를 종합하여 당신에게 가장 적합한 페르소나를 매칭합니다.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                    <div>
+                        <h4 class="font-bold text-slate-700 mb-6 flex items-center">
+                            <span class="w-1.5 h-5 bg-indigo-500 rounded-full mr-2"></span> 성향별 점수 지표
+                        </h4>
+                        <canvas id="barChart" height="300"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-6">
+                        <h4 class="font-bold text-slate-700 mb-6 flex items-center">
+                            <span class="w-1.5 h-5 bg-indigo-500 rounded-full mr-2"></span> 성격 오각형 프로필
+                        </h4>
+                        <canvas id="radarChart" height="300"></canvas>
+                    </div>
+                </div>
+
+                <div class="mt-12 text-center">
+                    <button onclick="location.reload()" class="text-indigo-600 underline font-medium hover:text-indigo-800 transition">다시 테스트하기</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // 검사 문항 데이터 (임시 문항, 필요 시 수정 가능)
+        const questions = [
+            { id: 1, text: "나는 새로운 사람들과 어울리는 것을 좋아한다.", trait: "E" },
+            { id: 2, text: "나는 다른 사람의 감정에 잘 공감하는 편이다.", trait: "A" },
+            { id: 3, text: "나는 일을 시작하기 전에 계획을 철저히 세운다.", trait: "C" },
+            { id: 4, text: "나는 작은 일에도 쉽게 불안해지거나 걱정이 많다.", trait: "N" },
+            { id: 5, text: "나는 예술이나 철학적인 대화에 흥미를 느낀다.", trait: "O" },
+            { id: 6, text: "나는 모임에서 중심이 되기보다 조용히 있는 편이다.", trait: "E", reverse: true },
+            { id: 7, text: "나는 타인의 잘못을 쉽게 용서하고 이해하려 노력한다.", trait: "A" },
+            { id: 8, text: "나는 물건을 제자리에 두지 않고 흐트러뜨릴 때가 많다.", trait: "C", reverse: true },
+            { id: 9, text: "나는 스트레스 상황에서도 침착함을 유지한다.", trait: "N", reverse: true },
+            { id: 10, text: "나는 익숙한 방식보다 새로운 시도를 하는 것을 즐긴다.", trait: "O" }
+        ];
+
+        const listContainer = document.getElementById('questions-list');
+        const analyzeBtn = document.getElementById('analyze-btn');
+
+        // 1. 질문 생성
+        questions.forEach((q, idx) => {
+            const div = document.createElement('div');
+            div.className = 'py-10 first:pt-0 border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6';
+            div.innerHTML = `
+                <div class="flex-1">
+                    <span class="text-indigo-500 font-bold mr-2 text-xl">${idx + 1}.</span>
+                    <span class="text-lg font-medium text-slate-800">${q.text}</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-xs text-slate-400">전혀 아니다</span>
+                    <div class="flex gap-1">
+                        ${[1, 2, 3, 4, 5].map(v => `
+                            <label class="cursor-pointer">
+                                <input type="radio" name="q${q.id}" value="${v}" class="sr-only peer" required>
+                                <div class="w-10 h-10 md:w-11 md:h-11 rounded-full border-2 border-slate-200 flex items-center justify-center font-bold text-slate-400 transition-all hover:border-indigo-300 peer-checked:shadow-lg">
+                                    ${v}
+                                </div>
+                            </label>
+                        `).join('')}
+                    </div>
+                    <span class="text-xs text-slate-400">매우 그렇다</span>
+                </div>
+            `;
+            listContainer.appendChild(div);
+        });
+
+        // 2. 결과 분석 로직
+        analyzeBtn.addEventListener('click', () => {
+            const form = document.getElementById('big5-form');
+            const formData = new FormData(form);
+            const results = { O: 0, C: 0, E: 0, A: 0, N: 0 };
+            const counts = { O: 0, C: 0, E: 0, A: 0, N: 0 };
+
+            let allChecked = true;
+            questions.forEach(q => {
+                const val = formData.get(`q${q.id}`);
+                if (!val) { allChecked = false; return; }
+                
+                let score = parseInt(val);
+                if (q.reverse) score = 6 - score;
+                results[q.trait] += score;
+                counts[q.trait]++;
+            });
+
+            if (!allChecked) {
+                document.getElementById('alert-msg').classList.remove('hidden');
+                return;
+            }
+
+            // 평균 점수 계산 (5점 만점)
+            const finalScores = Object.keys(results).map(key => (results[key] / counts[key]).toFixed(1));
+            
+            showReport(finalScores);
+        });
+
+        // 3. 리포트 표시 및 차트 생성
+        function showReport(scores) {
+            document.getElementById('quiz-container').classList.add('hidden');
+            document.getElementById('result-area').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            // 아키타입 매칭 (간단한 로직 예시)
+            const archetypeTitle = document.getElementById('archetype-title');
+            if (scores[0] > 4) archetypeTitle.innerText = "끊임없이 질문하는 탐구자";
+            else if (scores[1] > 4) archetypeTitle.innerText = "세심한 전략가";
+            else archetypeTitle.innerText = "균형 잡힌 중재자";
+
+            // 막대 차트
+            new Chart(document.getElementById('barChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['개방성', '성실성', '외향성', '우호성', '신경증'],
+                    datasets: [{
+                        label: '점수',
+                        data: scores,
+                        backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#64748b'],
+                        borderRadius: 8
+                    }]
+                },
+                options: { 
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: { x: { max: 5, min: 0 } }
+                }
+            });
+
+            // 레이더 차트
+            new Chart(document.getElementById('radarChart'), {
+                type: 'radar',
+                data: {
+                    labels: ['개방성', '성실성', '외향성', '우호성', '신경증'],
+                    datasets: [{
+                        data: scores,
+                        backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                        borderColor: '#6366f1',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#6366f1'
+                    }]
+                },
+                options: {
+                    scales: { r: { max: 5, min: 0, ticks: { display: false } } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
